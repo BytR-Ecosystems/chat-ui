@@ -1,0 +1,41 @@
+name: chat-ui
+
+services:
+  chat-ui:
+    build: .
+    container_name: chat-ui
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      # 0.0.0.0: reachable from the LAN (http://192.168.0.141:8781/chat/),
+      # from the vpn-gw Caddy (host.docker.internal:8781) and — with instructor
+      # token only — from anywhere. LAN-only is enforced inside the app.
+      - "8781:8780"
+    volumes:
+      # read-only access to vpn-gw state.json for instructor token validation
+      - /home/jan/AI-dev/docker-vpn/config/state.json:/vpn-state/state.json:ro
+      # projects, sessions, docs, artifacts and logs
+      - ./data:/data
+      # AIBOM scan: host-built scanner binary + read-only source trees to scan
+      # (widened to all of /home/jan; use /:/scan:ro for the whole host, LAN-only app)
+      - /home/jan/AI-dev/owasp-blocks/target/release/aibom:/aibom:ro
+      - /home/jan:/scan:ro
+    environment:
+      - VLLM_URL=http://host.docker.internal:8001
+      - CHAT_MODEL=qwen3.8-27b
+      - EMBED_URL=http://host.docker.internal:8003
+      - EMBED_MODEL=qwen3-embedding
+      - RERANK_URL=http://host.docker.internal:8004
+      - RERANK_MODEL=qwen3-reranker
+      - VPN_STATE=/vpn-state/state.json
+      - MAX_UPLOAD_MB=25
+      - BASE_PATH=/chat
+      - LAN_CIDRS=192.168.0.0/24,100.64.0.0/10,127.0.0.0/8,::1
+      - INSTRUCTOR_LABELS=instrucror,instructor
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8780/chat/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

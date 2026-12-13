@@ -1,0 +1,10 @@
+# Voeg dit toe in /home/jan/AI-dev/docker-vpn/config/caddy/Caddyfile
+# In het :8445 blok, VOOR de "forward_auth 127.0.0.1:8081" lijn, na de /feedback* handle:
+
+		# chat-ui: handles its own auth (login page + bearer token + session cookie)
+		handle /chat* {
+			reverse_proxy 127.0.0.1:8781
+		}
+
+# Commando om Caddy te herladen na aanpassen:
+# docker exec vpn-gw caddy reload --config /config/caddy/Caddyfile

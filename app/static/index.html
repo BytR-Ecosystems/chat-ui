@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Chat</title>
+<style>
+/* ── reset & tokens ─────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:       #1a1a1a;
+  --surface:  #242424;
+  --surface2: #2d2d2d;
+  --border:   #333;
+  --accent:   #d97706;
+  --accent2:  #b45309;
+  --user-bg:  #2a2218;
+  --ai-bg:    #1f2a1f;
+  --text:     #e5e5e5;
+  --muted:    #888;
+  --code-bg:  #161616;
+  --radius:   10px;
+  --sidebar-w: 280px;
+}
+html, body { height: 100%; overflow: hidden; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* ── sidebar ────────────────────────────────────────────────────── */
+#sidebar {
+  width: var(--sidebar-w);
+  min-width: var(--sidebar-w);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+.sidebar-header {
+  padding: .9rem 1rem;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: .6rem;
+}
+.logo-icon {
+  width: 32px; height: 32px; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px;
+}
+.logo-name { font-weight: 700; font-size: .9rem; white-space: nowrap; overflow: hidden; }
+.logo-label { font-size: .7rem; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.badge {
+  display: inline-block; font-size: .62rem; padding: .05rem .35rem;
+  border-radius: 8px; background: var(--surface2); border: 1px solid var(--border);
+  color: var(--muted); margin-left: .3rem; vertical-align: 1px;
+}
+.badge.lan { color: #4ade80; border-color: #166534; }
+.badge.token { color: #fbbf24; border-color: #92400e; }
+
+.project-row {
+  display: flex; gap: .35rem; padding: .6rem .75rem 0;
+}
+#project-select {
+  flex: 1; background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text); border-radius: 6px; padding: .4rem .5rem;
+  font-size: .8rem; outline: none; min-width: 0;
+}
+#project-select:focus { border-color: var(--accent); }
+.btn-mini {
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--muted); border-radius: 6px; padding: .35rem .5rem;
+  font-size: .8rem; cursor: pointer; flex-shrink: 0;
+}
+.btn-mini:hover { color: var(--accent); border-color: var(--accent); }
+
+.btn-new {
+  display: flex; align-items: center; gap: .5rem; justify-content: center;
+  margin: .6rem .75rem;
+  padding: .55rem .9rem;
+  background: var(--accent);
+  border: none; border-radius: 6px;
+  color: #fff; font-size: .85rem; font-weight: 600;
+  cursor: pointer; transition: background .15s; white-space: nowrap;
+}
+.btn-new:hover { background: var(--accent2); }
+.conv-list { flex: 1; overflow-y: auto; padding: .25rem .5rem; min-height: 60px; }
+.conv-item {
+  padding: .5rem .7rem;
+  border-radius: 6px; cursor: pointer;
+  display: flex; align-items: center; gap: .5rem;
+  font-size: .82rem; white-space: nowrap; overflow: hidden;
+  color: var(--muted); transition: background .1s;
+}
+.conv-item:hover { background: var(--surface2); color: var(--text); }
+.conv-item.active { background: rgba(217,119,6,.15); color: var(--text); }
+.conv-item-title { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.conv-item-del, .row-del {
+  display: none; background: none; border: none;
+  color: var(--muted); cursor: pointer; padding: 0 2px; font-size: .9rem;
+}
+.conv-item:hover .conv-item-del, .res-row:hover .row-del { display: block; }
+
+.side-section { border-top: 1px solid var(--border); }
+.side-section-header {
+  display: flex; align-items: center; gap: .4rem;
+  padding: .5rem 1rem; cursor: pointer; user-select: none;
+  font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em;
+}
+.side-section-header:hover { color: var(--text); }
+.side-section-header .count { color: var(--muted); font-weight: 400; }
+.side-section-header .spacer { flex: 1; }
+.side-section-body { max-height: 180px; overflow-y: auto; padding: 0 .5rem .5rem; }
+.side-section.closed .side-section-body { display: none; }
+.res-row {
+  display: flex; align-items: center; gap: .45rem;
+  padding: .3rem .55rem; border-radius: 5px; font-size: .78rem; color: var(--muted);
+  cursor: pointer; overflow: hidden;
+}
+.res-row:hover { background: var(--surface2); color: var(--text); }
+.res-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
+.status-dot.pending, .status-dot.indexing { background: #fbbf24; animation: pulse 1.2s infinite; }
+.status-dot.ready { background: #4ade80; }
+.status-dot.error { background: #f87171; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+.sidebar-footer {
+  padding: .6rem 1rem; border-top: 1px solid var(--border);
+  font-size: .75rem; color: var(--muted);
+  display: flex; align-items: center; gap: .6rem;
+}
+.sidebar-footer a { color: var(--muted); text-decoration: none; }
+.sidebar-footer a:hover { color: var(--text); }
+.sidebar-footer .nick { cursor: pointer; }
+.sidebar-footer .nick:hover { color: var(--accent); }
+
+/* ── main area ──────────────────────────────────────────────────── */
+#main { flex: 1; display: flex; flex-direction: column; height: 100vh; overflow: hidden; min-width: 0; }
+.topbar {
+  height: 48px; flex-shrink: 0;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 1rem; gap: .6rem;
+}
+.btn-toggle-sidebar {
+  background: none; border: none; color: var(--muted); cursor: pointer;
+  font-size: 1.1rem; padding: .3rem; border-radius: 4px;
+}
+.btn-toggle-sidebar:hover { color: var(--text); background: var(--surface2); }
+.topbar-title { flex: 1; font-size: .9rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-select {
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text); border-radius: 6px; padding: .3rem .6rem;
+  font-size: .8rem; cursor: pointer; outline: none;
+}
+.btn-topbar {
+  background: none; border: 1px solid var(--border);
+  color: var(--muted); border-radius: 6px;
+  padding: .3rem .65rem; font-size: .8rem; cursor: pointer;
+  transition: all .15s; white-space: nowrap;
+}
+.btn-topbar:hover { border-color: var(--accent); color: var(--accent); }
+.btn-topbar.on { border-color: var(--accent); color: var(--accent); }
+
+/* ── messages ───────────────────────────────────────────────────── */
+#messages {
+  flex: 1; overflow-y: auto; padding: 1.5rem 1rem;
+  display: flex; flex-direction: column; gap: 1.25rem; scroll-behavior: smooth;
+}
+.msg-wrap { display: flex; gap: .75rem; max-width: 860px; width: 100%; margin: 0 auto; }
+.msg-wrap.user { flex-direction: row-reverse; }
+.msg-avatar {
+  width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 700;
+}
+.avatar-user { background: var(--accent); color: #fff; }
+.avatar-ai { background: #166534; color: #fff; }
+.msg-body { flex: 1; min-width: 0; }
+.msg-meta { font-size: .72rem; color: var(--muted); margin-bottom: .25rem; }
+.msg-wrap.user .msg-meta { text-align: right; }
+.msg-content {
+  padding: .75rem 1rem; border-radius: 12px;
+  font-size: .9rem; line-height: 1.7; word-break: break-word;
+}
+.msg-wrap.user  .msg-content { background: var(--user-bg); border: 1px solid #3a2e1a; }
+.msg-wrap.ai    .msg-content { background: var(--ai-bg);   border: 1px solid #1a2e1a; }
+.msg-wrap.error .msg-content { background: rgba(220,38,38,.1); border: 1px solid rgba(220,38,38,.3); color: #f87171; }
+
+.msg-content p  { margin: .4em 0; }
+.msg-content p:first-child { margin-top: 0; }
+.msg-content p:last-child  { margin-bottom: 0; }
+.msg-content ul, .msg-content ol { padding-left: 1.4em; margin: .4em 0; }
+.msg-content li { margin: .15em 0; }
+.msg-content h1,.msg-content h2,.msg-content h3 { margin: .7em 0 .3em; font-weight: 600; }
+.msg-content h1 { font-size: 1.1em; }
+.msg-content h2 { font-size: 1em; }
+.msg-content h3 { font-size: .95em; color: var(--muted); }
+.msg-content a  { color: var(--accent); }
+.msg-content hr { border: none; border-top: 1px solid var(--border); margin: .6em 0; }
+.msg-content blockquote { border-left: 3px solid var(--accent); padding-left: .8em; margin: .4em 0; color: var(--muted); }
+.msg-content table { border-collapse: collapse; width: 100%; margin: .5em 0; font-size: .85em; }
+.msg-content th, .msg-content td { border: 1px solid var(--border); padding: .35rem .6rem; text-align: left; }
+.msg-content th { background: var(--surface2); font-weight: 600; }
+.msg-content code:not(pre code) {
+  background: var(--code-bg); border: 1px solid var(--border);
+  border-radius: 4px; padding: .1em .35em;
+  font-family: 'Fira Code', 'Cascadia Code', 'JetBrains Mono', monospace; font-size: .85em;
+}
+.msg-content pre {
+  background: var(--code-bg); border: 1px solid var(--border);
+  border-radius: 8px; padding: .85rem 1rem; overflow-x: auto;
+  position: relative; margin: .5em 0;
+}
+.msg-content pre code {
+  font-family: 'Fira Code', 'Cascadia Code', 'JetBrains Mono', monospace;
+  font-size: .82em; line-height: 1.5; background: none; border: none; padding: 0;
+}
+.copy-btn, .save-btn {
+  position: absolute; top: .4rem;
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--muted); border-radius: 4px;
+  padding: .2rem .5rem; font-size: .7rem; cursor: pointer; transition: all .15s;
+}
+.copy-btn { right: .4rem; }
+.save-btn { right: 4.6rem; }
+.copy-btn:hover, .save-btn:hover { color: var(--text); border-color: var(--accent); }
+
+.msg-files { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.msg-files img { max-width: 220px; max-height: 160px; border-radius: 6px; object-fit: cover; border: 1px solid var(--border); }
+.msg-file-tag {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 6px; padding: .25rem .6rem; font-size: .77rem; color: var(--muted);
+  display: flex; align-items: center; gap: .35rem;
+}
+.src-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
+.src-chip {
+  font-size: .7rem; padding: .15rem .5rem; border-radius: 10px;
+  background: rgba(217,119,6,.12); border: 1px solid rgba(217,119,6,.35); color: #fbbf24;
+}
+.src-chip.art {
+  background: rgba(56,189,248,.1); border-color: rgba(56,189,248,.4); color: #7dd3fc; cursor: pointer;
+}
+
+.thinking-block {
+  background: rgba(100,100,100,.08); border: 1px solid var(--border);
+  border-radius: 8px; padding: .6rem .9rem; margin-bottom: .5rem;
+  font-size: .82rem; color: var(--muted); font-style: italic;
+}
+.thinking-toggle { cursor: pointer; user-select: none; font-size: .8rem; color: var(--muted); margin-bottom: .3rem; }
+.thinking-content { display: none; white-space: pre-wrap; }
+.thinking-content.open { display: block; }
+
+.cursor::after { content: '▋'; animation: blink 1s step-start infinite; color: var(--accent); }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* ── welcome ────────────────────────────────────────────────────── */
+#welcome {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1.5rem; padding: 2rem; text-align: center;
+}
+#welcome h2 { font-size: 1.5rem; font-weight: 700; }
+#welcome p  { color: var(--muted); font-size: .9rem; max-width: 460px; }
+.capability-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr);
+  gap: .75rem; max-width: 520px; width: 100%; margin-top: .5rem;
+}
+.cap-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: .85rem; text-align: left; cursor: pointer; transition: border-color .15s;
+}
+.cap-card:hover { border-color: var(--accent); }
+.cap-card h4 { font-size: .85rem; font-weight: 600; margin-bottom: .2rem; }
+.cap-card p  { font-size: .78rem; color: var(--muted); }
+
+/* ── input area ─────────────────────────────────────────────────── */
+#input-area { flex-shrink: 0; background: var(--surface); border-top: 1px solid var(--border); padding: .75rem 1rem; }
+#input-box-wrap { max-width: 860px; margin: 0 auto; }
+.input-files { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
+.file-preview { position: relative; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.file-preview img { max-height: 80px; max-width: 120px; object-fit: cover; display: block; }
+.file-preview-tag { display: flex; align-items: center; gap: .4rem; padding: .35rem .6rem; font-size: .77rem; color: var(--muted); max-width: 180px; }
+.file-preview-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-preview-rm {
+  position: absolute; top: 2px; right: 2px;
+  background: rgba(0,0,0,.6); border: none; color: #fff;
+  border-radius: 50%; width: 18px; height: 18px; font-size: 11px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.input-row {
+  display: flex; align-items: flex-end; gap: .5rem;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 10px; padding: .5rem; transition: border-color .15s;
+}
+.input-row:focus-within { border-color: var(--accent); }
+#upload-btn { background: none; border: none; color: var(--muted); padding: .45rem; cursor: pointer; border-radius: 6px; font-size: 1.1rem; flex-shrink: 0; }
+#upload-btn:hover { color: var(--accent); }
+#file-input { display: none; }
+#msg-input {
+  flex: 1; background: none; border: none; outline: none; color: var(--text);
+  font-size: .9rem; resize: none; min-height: 24px; max-height: 160px;
+  line-height: 1.5; font-family: inherit;
+}
+#msg-input::placeholder { color: var(--muted); }
+.input-actions { display: flex; align-items: center; gap: .35rem; flex-shrink: 0; }
+.thinking-toggle-btn {
+  background: none; border: 1px solid var(--border); color: var(--muted);
+  border-radius: 6px; padding: .35rem .55rem; font-size: .75rem; cursor: pointer; transition: all .15s;
+}
+.thinking-toggle-btn.on { border-color: var(--accent); color: var(--accent); }
+#send-btn {
+  background: var(--accent); border: none; color: #fff; border-radius: 6px;
+  width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font-size: 1.05rem; transition: background .15s; flex-shrink: 0;
+}
+#send-btn:hover:not(:disabled) { background: var(--accent2); }
+#send-btn:disabled { opacity: .4; cursor: default; }
+.input-hint { font-size: .72rem; color: var(--muted); margin-top: .4rem; text-align: right; }
+
+/* ── search modal & toast ───────────────────────────────────────── */
+#modal-back {
+  position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 200;
+  display: none; align-items: center; justify-content: center;
+}
+#modal {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  width: min(680px, 92vw); max-height: 80vh; display: flex; flex-direction: column;
+  box-shadow: 0 20px 60px rgba(0,0,0,.6);
+}
+#modal .mhead { display: flex; gap: .5rem; padding: .9rem 1rem; border-bottom: 1px solid var(--border); align-items: center; }
+#modal input {
+  flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  color: var(--text); padding: .5rem .7rem; font-size: .85rem; outline: none;
+}
+#modal .mbody { overflow-y: auto; padding: .8rem 1rem; }
+.hit { border: 1px solid var(--border); border-radius: 8px; padding: .6rem .8rem; margin-bottom: .6rem; }
+.hit .hmeta { font-size: .72rem; color: var(--accent); margin-bottom: .3rem; }
+.hit pre { white-space: pre-wrap; font-size: .78rem; color: var(--text); font-family: inherit; max-height: 200px; overflow-y: auto; }
+#toast {
+  position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
+  background: var(--surface2); border: 1px solid var(--accent); color: var(--text);
+  padding: .5rem 1rem; border-radius: 8px; font-size: .82rem; z-index: 300;
+  opacity: 0; pointer-events: none; transition: opacity .25s;
+}
+#toast.show { opacity: 1; }
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+@media (max-width: 640px) {
+  #sidebar { position: absolute; z-index: 100; height: 100vh; box-shadow: 4px 0 20px rgba(0,0,0,.5); }
+  .capability-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- ── sidebar ── -->
+<nav id="sidebar">
+  <div class="sidebar-header">
+    <div class="logo-icon">🤖</div>
+    <div style="overflow:hidden">
+      <div class="logo-name">AI Chat <span class="badge {{ACCESS}}" id="access-badge"></span></div>
+      <div class="logo-label" id="lbl-label">{{LABEL}}</div>
+    </div>
+  </div>
+
+  <div class="project-row">
+    <select id="project-select" onchange="switchProject(this.value)" title="Project"></select>
+    <button class="btn-mini" onclick="newProject()" title="Nieuw project">＋</button>
+    <button class="btn-mini" onclick="renameProject()" title="Project hernoemen">✎</button>
+  </div>
+  <button class="btn-new" onclick="newConversation()">✏️ Nieuwe chat</button>
+  <div class="conv-list" id="conv-list"></div>
+
+  <div class="side-section" id="sec-docs">
+    <div class="side-section-header" onclick="toggleSection('sec-docs')">
+      <span>📚 Documenten</span> <span class="count" id="docs-count">0</span>
+      <span class="spacer"></span>
+      <button class="btn-mini" onclick="event.stopPropagation();openSearch()" title="Doorzoek documenten">🔍</button>
+      <button class="btn-mini" onclick="event.stopPropagation();document.getElementById('doc-input').click()" title="Document uploaden">⬆</button>
+    </div>
+    <div class="side-section-body" id="docs-list"></div>
+    <input type="file" id="doc-input" multiple accept=".pdf,.docx,.txt,.md,.csv,.json,.yaml,.yml,.py,.js,.ts,.html,.css,.log,.xml,.srt" style="display:none" onchange="uploadDocs(this)">
+  </div>
+
+  <div class="side-section" id="sec-art">
+    <div class="side-section-header" onclick="toggleSection('sec-art')">
+      <span>💾 Artefacten</span> <span class="count" id="art-count">0</span>
+    </div>
+    <div class="side-section-body" id="art-list"></div>
+  </div>
+
+  <div class="sidebar-footer">
+    <span class="nick" id="nick" onclick="editNick()">👤</span>
+    <span style="flex:1"></span>
+    <a href="/chat/logout">Uitloggen</a> ·
+    <a href="/chat/api/logs" target="_blank">Logs</a>
+  </div>
+</nav>
+
+<!-- ── main ── -->
+<div id="main">
+  <div class="topbar">
+    <button class="btn-toggle-sidebar" onclick="document.getElementById('sidebar').style.display = document.getElementById('sidebar').style.display==='none'?'flex':'none'" title="Zijbalk">☰</button>
+    <div class="topbar-title" id="topbar-title">AI Chat</div>
+    <button class="btn-topbar on" id="docs-toggle" onclick="toggleDocs()" title="Documenten bij elke vraag doorzoeken">📚 Docs</button>
+    <button class="btn-topbar" onclick="compactNow()" title="Verkort dit gesprek (samenvatting)">🗜 Compact</button>
+    <select class="model-select" id="model-select" onchange="onModelChange()"></select>
+  </div>
+
+  <div id="messages" style="display:none"></div>
+  <div id="welcome">
+    <div class="logo-icon" style="width:56px;height:56px;font-size:26px;border-radius:14px">🤖</div>
+    <h2>Hoe kan ik je helpen?</h2>
+    <p>Kies of maak een project, upload documenten en ik zoek automatisch de juiste stukken op — ook in lange gesprekken.</p>
+    <div class="capability-grid">
+      <div class="cap-card" onclick="setInput('Wat staat er in de documenten van dit project over ...')">
+        <h4>📋 Zoeken in documenten</h4>
+        <p>Semantische search over geüploade bestanden</p>
+      </div>
+      <div class="cap-card" onclick="setInput('Schrijf een Python script dat het volgende doet:')">
+        <h4>💻 Code</h4>
+        <p>Schrijf, bewaar en download als artefact</p>
+      </div>
+      <div class="cap-card" onclick="document.getElementById('doc-input').click()">
+        <h4>📄 Upload document</h4>
+        <p>PDF, Word, tekst → embedden + rerank</p>
+      </div>
+      <div class="cap-card" onclick="setInput('Leg het volgende eenvoudige uit voor in de klas:')">
+        <h4>🎓 Les</h4>
+        <p>Uitleg op maat voor leerlingen</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="input-area">
+    <div id="input-box-wrap">
+      <div class="input-files" id="file-previews"></div>
+      <div class="input-row">
+        <button id="upload-btn" onclick="document.getElementById('file-input').click()" title="Afbeelding/bijlage">📎</button>
+        <input type="file" id="file-input" multiple accept="image/*,.pdf,.docx,.txt,.md,.csv,.json,.yaml,.yml,.py,.js,.ts,.html,.css,.log,.xml,.srt" onchange="handleFileSelect(this)">
+        <textarea id="msg-input" rows="1" placeholder="Stuur een bericht…" onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+        <div class="input-actions">
+          <button class="thinking-toggle-btn" id="think-btn" onclick="toggleThinking()" title="Redeneren aan/uit">💭</button>
+          <button id="send-btn" onclick="send()" title="Versturen">↑</button>
+        </div>
+      </div>
+      <div class="input-hint">Enter = versturen · Shift+Enter = nieuwe regel · 📎 afbeelding · 📚 bestanden → projectbibliotheek</div>
+    </div>
+  </div>
+</div>
+
+<!-- search modal -->
+<div id="modal-back" onclick="if(event.target===this)closeSearch()">
+  <div id="modal">
+    <div class="mhead">
+      <input id="search-input" placeholder="Doorzoek projectdocumenten…" onkeydown="if(event.key==='Enter')runSearch()">
+      <button class="btn-topbar" onclick="runSearch()">Zoeken</button>
+      <button class="btn-topbar" onclick="closeSearch()">✕</button>
+    </div>
+    <div class="mbody" id="search-results"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ── state ────────────────────────────────────────────────────────────────────
+const BASE = '{{BASE_PATH}}';
+const ACCESS = '{{ACCESS}}';
+let LABEL = '{{LABEL}}';
+let projects = [];
+let pid = null;            // active project id
+let sid = null;            // active session id
+let messages = [];         // messages of active session (server format)
+let pendingFiles = [];     // [{filename, mime, is_image, data_url}]
+let streaming = false;
+let thinkingOn = false;
+let useDocs = localStorage.getItem('useDocs') !== '0';
+let currentModel = '{{MODEL}}';
+let abortController = null;
+let docsPollTimer = null;
+
+// ── api helper ───────────────────────────────────────────────────────────────
+async function api(path, opts = {}) {
+  opts.headers = Object.assign(
+    {'X-User': localStorage.getItem('nick') || ''},
+    opts.headers || {});
+  const r = await fetch(BASE + path, opts);
+  if (r.status === 401 || r.status === 403) { location.href = BASE + '/login?next=' + encodeURIComponent(location.pathname); throw new Error('toegang geweigerd'); }
+  return r;
+}
+function jsonOpts(method, body) {
+  return {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+}
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// ── init ─────────────────────────────────────────────────────────────────────
+(async function init() {
+  document.getElementById('access-badge').textContent = ACCESS === 'lan' ? 'LAN' : 'TOKEN';
+  document.getElementById('nick').textContent = '👤 ' + (localStorage.getItem('nick') || 'naam?');
+  if (ACCESS === 'lan' && !localStorage.getItem('nick')) {
+    const n = prompt('Hoe heet je? (wordt bij je gesprekken bewaard)', '');
+    if (n) { localStorage.setItem('nick', n.trim()); document.getElementById('nick').textContent = '👤 ' + n.trim(); }
+  }
+  document.getElementById('docs-toggle').classList.toggle('on', useDocs);
+  loadModels();
+  await loadProjects();
+})();
+
+async function loadModels() {
+  try {
+    const r = await api('/api/models'); const j = await r.json();
+    const list = j.data || j.models || [];
+    const sel = document.getElementById('model-select');
+    sel.innerHTML = '';
+    list.forEach(m => {
+      const id = m.id || m.name || m.model;
+      const o = document.createElement('option');
+      o.value = o.textContent = id;
+      if (id === currentModel) o.selected = true;
+      sel.appendChild(o);
+    });
+    if (sel.options.length && !sel.value) sel.selectedIndex = 0;
+    if (sel.value) currentModel = sel.value;
+  } catch (e) {}
+}
+
+// ── projects ─────────────────────────────────────────────────────────────────
+async function loadProjects() {
+  const r = await api('/api/projects');
+  projects = (await r.json()).projects || [];
+  pid = localStorage.getItem('project') && projects.some(p => p.id === localStorage.getItem('project'))
+      ? localStorage.getItem('project')
+      : (projects[0] && projects[0].id);
+  renderProjectSelect();
+  if (pid) await onProjectReady();
+}
+function renderProjectSelect() {
+  const sel = document.getElementById('project-select');
+  sel.innerHTML = '';
+  projects.forEach(p => {
+    const o = document.createElement('option');
+    o.value = p.id; o.textContent = p.name;
+    if (p.id === pid) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+async function switchProject(newPid) {
+  pid = newPid;
+  localStorage.setItem('project', pid);
+  sid = null; messages = [];
+  showWelcome();
+  await onProjectReady();
+}
+async function onProjectReady() {
+  await Promise.all([loadSessions(), loadDocs(), loadArtifacts()]);
+}
+async function newProject() {
+  const name = prompt('Naam van het nieuwe project:', 'Nieuw project');
+  if (!name) return;
+  const r = await api('/api/projects', jsonOpts('POST', {name}));
+  const p = await r.json();
+  projects.push(p);
+  localStorage.setItem('project', p.id);
+  pid = p.id; sid = null; messages = [];
+  renderProjectSelect(); showWelcome();
+  await onProjectReady();
+  toast('Project "' + name + '" aangemaakt');
+}
+async function renameProject() {
+  if (!pid) return;
+  const cur = (projects.find(p => p.id === pid) || {}).name || '';
+  const name = prompt('Nieuwe projectnaam:', cur);
+  if (!name || name === cur) return;
+  await api('/api/projects/' + pid, jsonOpts('PATCH', {name}));
+  (projects.find(p => p.id === pid)).name = name;
+  renderProjectSelect();
+}
+
+// ── sessions ─────────────────────────────────────────────────────────────────
+async function loadSessions() {
+  if (!pid) return;
+  const r = await api('/api/projects/' + pid + '/sessions');
+  const list = (await r.json()).sessions || [];
+  const el = document.getElementById('conv-list');
+  el.innerHTML = '';
+  if (!list.length) {
+    el.innerHTML = '<div style="padding:.75rem;color:var(--muted);font-size:.8rem">Nog geen gesprekken in dit project</div>';
+    return;
+  }
+  list.forEach(s => {
+    const div = document.createElement('div');
+    div.className = 'conv-item' + (s.id === sid ? ' active' : '');
+    div.innerHTML = `<span style="font-size:13px">${s.compacted_at ? '🗜' : '💬'}</span>
+      <span class="conv-item-title">${escapeHtml(s.title || 'Gesprek')}</span>
+      <button class="conv-item-del" title="Verwijder">✕</button>`;
+    div.addEventListener('click', () => openSession(s.id));
+    div.querySelector('.conv-item-del').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!confirm('Gesprek verwijderen?')) return;
+      await api('/api/projects/' + pid + '/sessions/' + s.id, {method: 'DELETE'});
+      if (sid === s.id) { sid = null; messages = []; showWelcome(); }
+      loadSessions();
+    });
+    el.appendChild(div);
+  });
+}
+async function newConversation() {
+  if (!pid) return;
+  const r = await api('/api/projects/' + pid + '/sessions', jsonOpts('POST', {model: currentModel}));
+  const s = await r.json();
+  sid = s.id; messages = [];
+  await loadSessions();
+  showWelcome();
+  document.getElementById('msg-input').focus();
+}
+async function openSession(id) {
+  sid = id;
+  const r = await api('/api/projects/' + pid + '/sessions/' + id);
+  const s = await r.json();
+  messages = s.messages || [];
+  document.getElementById('topbar-title').textContent = s.title || 'Gesprek';
+  renderMessages();
+  loadSessions();
+}
+
+// ── documents ────────────────────────────────────────────────────────────────
+async function loadDocs() {
+  if (!pid) return;
+  const r = await api('/api/projects/' + pid + '/docs');
+  const docs = (await r.json()).docs || [];
+  document.getElementById('docs-count').textContent = docs.length;
+  const el = document.getElementById('docs-list');
+  el.innerHTML = '';
+  docs.forEach(d => {
+    const div = document.createElement('div');
+    div.className = 'res-row';
+    div.title = d.error || `${d.status} · ${d.chunks || 0} fragmenten`;
+    div.innerHTML = `<span class="status-dot ${d.status}"></span>
+      <span class="name">${escapeHtml(d.name)}</span>
+      <button class="row-del" title="Verwijder">✕</button>`;
+    div.querySelector('.row-del').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!confirm('Document en bijbehorende index verwijderen?')) return;
+      await api(`/api/projects/${pid}/docs/${d.id}`, {method: 'DELETE'});
+      loadDocs();
+    });
+    el.appendChild(div);
+  });
+  clearTimeout(docsPollTimer);
+  if (docs.some(d => d.status === 'pending' || d.status === 'indexing')) {
+    docsPollTimer = setTimeout(loadDocs, 2500);
+  }
+}
+async function uploadDocs(input) {
+  await uploadDocsFiles(Array.from(input.files));
+  input.value = '';
+}
+function toggleDocs() {
+  useDocs = !useDocs;
+  localStorage.setItem('useDocs', useDocs ? '1' : '0');
+  document.getElementById('docs-toggle').classList.toggle('on', useDocs);
+}
+function openSearch() {
+  if (!pid) return;
+  document.getElementById('modal-back').style.display = 'flex';
+  document.getElementById('search-input').focus();
+}
+function closeSearch() { document.getElementById('modal-back').style.display = 'none'; }
+async function runSearch() {
+  const q = document.getElementById('search-input').value.trim();
+  if (!q) return;
+  const box = document.getElementById('search-results');
+  box.innerHTML = '<div style="color:var(--muted)">Zoeken…</div>';
+  const r = await api('/api/projects/' + pid + '/search', jsonOpts('POST', {query: q, k: 8}));
+  const hits = (await r.json()).results || [];
+  if (!hits.length) { box.innerHTML = '<div style="color:var(--muted)">Niets gevonden. Upload eerst documenten 📚</div>'; return; }
+  box.innerHTML = '';
+  hits.forEach(h => {
+    const div = document.createElement('div');
+    div.className = 'hit';
+    div.innerHTML = `<div class="hmeta">${escapeHtml(h.doc_name)} · fragment ${h.chunk} · rerank ${h.score} · cos ${h.cosine}</div><pre>${escapeHtml(h.text)}</pre>`;
+    box.appendChild(div);
+  });
+}
+
+// ── artifacts ────────────────────────────────────────────────────────────────
+async function loadArtifacts() {
+  if (!pid) return;
+  const r = await api('/api/projects/' + pid + '/artifacts');
+  const arts = (await r.json()).artifacts || [];
+  document.getElementById('art-count').textContent = arts.length;
+  const el = document.getElementById('art-list');
+  el.innerHTML = '';
+  arts.forEach(a => {
+    const div = document.createElement('div');
+    div.className = 'res-row';
+    div.title = `${a.size} bytes`;
+    div.innerHTML = `<span>📄</span><span class="name">${escapeHtml(a.name)}</span>
+      <button class="row-del" title="Download">⬇</button>
+      <button class="row-del" title="Verwijder">✕</button>`;
+    div.addEventListener('click', () => window.open(`${BASE}/api/projects/${pid}/artifacts/${encodeURIComponent(a.name)}`, '_blank'));
+    const [dl, del] = div.querySelectorAll('.row-del');
+    dl.addEventListener('click', (e) => { e.stopPropagation(); location.href = `${BASE}/api/projects/${pid}/artifacts/${encodeURIComponent(a.name)}?download=1`; });
+    del.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!confirm('Artefact verwijderen?')) return;
+      await api(`/api/projects/${pid}/artifacts/${encodeURIComponent(a.name)}`, {method: 'DELETE'});
+      loadArtifacts();
+    });
+    el.appendChild(div);
+  });
+}
+async function saveArtifact(code, suggestedName) {
+  const name = prompt('Bewaar artefact als:', suggestedName || 'script.py');
+  if (!name) return;
+  const r = await api('/api/projects/' + pid + '/artifacts', jsonOpts('POST', {filename: name, content: code}));
+  if (!r.ok) { const e = await r.json().catch(() => ({})); toast('Fout: ' + (e.detail || 'opslaan')); return; }
+  const j = await r.json();
+  toast('💾 Opgeslagen: ' + j.name);
+  loadArtifacts();
+}
+async function compactNow() {
+  if (!sid) { toast('Nog geen gesprek geopend'); return; }
+  toast('Bezig met samenvatten…');
+  const r = await api(`/api/projects/${pid}/sessions/${sid}/compact`, {method: 'POST'});
+  const j = await r.json();
+  toast(j.compacted ? '🗜 Gesprek gecomprimeerd' : 'Nog niets te comprimeren');
+  if (j.compacted) openSession(sid);
+}
+
+// ── rendering ────────────────────────────────────────────────────────────────
+function showWelcome() {
+  document.getElementById('messages').style.display = 'none';
+  document.getElementById('welcome').style.display = 'flex';
+  document.getElementById('topbar-title').textContent = 'AI Chat';
+}
+function msgText(m) {
+  if (typeof m.content === 'string') return m.content;
+  if (Array.isArray(m.content)) return m.content.filter(p => p.type === 'text').map(p => p.text).join('\n');
+  return '';
+}
+function renderMessages() {
+  const msgs = document.getElementById('messages');
+  if (!messages.length) { showWelcome(); return; }
+  document.getElementById('welcome').style.display = 'none';
+  msgs.style.display = 'flex';
+  msgs.innerHTML = '';
+  messages.forEach((m, i) => msgs.appendChild(addMessageElement(m, i)));
+  scrollToBottom();
+}
+function addMessageElement(msg, idx) {
+  const isUser = msg.role === 'user', isError = msg.role === 'error';
+  const wrap = document.createElement('div');
+  wrap.className = 'msg-wrap ' + (isUser ? 'user' : isError ? 'error' : 'ai');
+  const avatar = document.createElement('div');
+  avatar.className = 'msg-avatar ' + (isUser ? 'avatar-user' : 'avatar-ai');
+  avatar.textContent = isUser ? ((localStorage.getItem('nick') || LABEL)[0] || 'U').toUpperCase() : 'AI';
+  const body = document.createElement('div');
+  body.className = 'msg-body';
+  const meta = document.createElement('div');
+  meta.className = 'msg-meta';
+  const ts = msg.ts ? new Date(msg.ts * 1000).toLocaleTimeString('nl-BE', {hour: '2-digit', minute: '2-digit'}) : '';
+  meta.textContent = isUser ? `${localStorage.getItem('nick') || LABEL} · ${ts}` : `AI · ${currentModel} · ${ts}`;
+  const content = document.createElement('div');
+  content.className = 'msg-content';
+
+  if (msg.thinking) {
+    const tb = document.createElement('div'); tb.className = 'thinking-block';
+    const tog = document.createElement('div'); tog.className = 'thinking-toggle';
+    tog.textContent = '💭 Redenering (klik om te tonen)';
+    const tc = document.createElement('div'); tc.className = 'thinking-content'; tc.textContent = msg.thinking;
+    tog.onclick = () => tc.classList.toggle('open');
+    tb.appendChild(tog); tb.appendChild(tc); content.appendChild(tb);
+  }
+  const textNode = document.createElement('div'); textNode.className = 'msg-text';
+  if (isUser || isError) textNode.textContent = msgText(msg);
+  else { textNode.innerHTML = renderMarkdown(msgText(msg)); addCodeButtons(textNode); }
+  content.appendChild(textNode);
+
+  if (msg.files && msg.files.length) {
+    const filesDiv = document.createElement('div'); filesDiv.className = 'msg-files';
+    msg.files.forEach(f => {
+      if (f.is_image && f.url) {
+        const img = document.createElement('img'); img.src = f.url; img.title = f.filename;
+        filesDiv.appendChild(img);
+      } else if (f.is_image && f.data_url) {
+        const img = document.createElement('img'); img.src = f.data_url; img.title = f.filename;
+        filesDiv.appendChild(img);
+      } else {
+        const tag = document.createElement('div'); tag.className = 'msg-file-tag';
+        tag.innerHTML = `📄 <span>${escapeHtml(f.filename || 'bestand')}</span>`;
+        filesDiv.appendChild(tag);
+      }
+    });
+    content.appendChild(filesDiv);
+  }
+  if (msg.sources && msg.sources.length) {
+    const chips = document.createElement('div'); chips.className = 'src-chips';
+    msg.sources.forEach((s, i) => {
+      const c = document.createElement('span'); c.className = 'src-chip';
+      c.textContent = `[${i + 1}] ${s.doc_name}`; c.title = 'rerank ' + s.score;
+      chips.appendChild(c);
+    });
+    content.appendChild(chips);
+  }
+  addArtifactChips(content, msg.artifacts);
+  body.appendChild(meta); body.appendChild(content);
+  wrap.appendChild(avatar); wrap.appendChild(body);
+  return wrap;
+}
+function updateLastAI(text, think) {
+  const msgs = document.getElementById('messages');
+  const last = msgs.lastElementChild;
+  if (!last || !last.classList.contains('ai')) return;
+  const tn = last.querySelector('.msg-text');
+  if (tn) { tn.innerHTML = renderMarkdown(text) + '<span class="cursor"></span>'; addCodeButtons(tn); }
+  if (think) {
+    let tb = last.querySelector('.thinking-block');
+    if (!tb) { tb = document.createElement('div'); tb.className = 'thinking-block'; last.querySelector('.msg-content').insertBefore(tb, tn); }
+    tb.textContent = '💭 ' + think.slice(-300);
+  }
+}
+function addArtifactChips(contentEl, arts) {
+  if (!arts || !arts.length) return;
+  const div = document.createElement('div'); div.className = 'src-chips';
+  arts.forEach(a => {
+    const c = document.createElement('span'); c.className = 'src-chip art';
+    c.textContent = '💾 ' + a.name; c.title = a.size + ' bytes — klik om te openen';
+    c.onclick = () => window.open(`${BASE}/api/projects/${pid}/artifacts/${encodeURIComponent(a.name)}`, '_blank');
+    div.appendChild(c);
+  });
+  contentEl.appendChild(div);
+}
+function finalizeLastAI(text, sources, artifacts) {
+  const msgs = document.getElementById('messages');
+  const last = msgs.lastElementChild;
+  if (!last || !last.classList.contains('ai')) return;
+  const tn = last.querySelector('.msg-text');
+  if (tn) { tn.innerHTML = renderMarkdown(text); addCodeButtons(tn); }
+  last.querySelectorAll('.cursor').forEach(c => c.remove());
+  const content = last.querySelector('.msg-content');
+  if (sources && sources.length) {
+    const chips = document.createElement('div'); chips.className = 'src-chips';
+    sources.forEach((s, i) => {
+      const c = document.createElement('span'); c.className = 'src-chip';
+      c.textContent = `[${i + 1}] ${s.doc_name}`; c.title = 'rerank ' + s.score;
+      chips.appendChild(c);
+    });
+    content.appendChild(chips);
+  }
+  addArtifactChips(content, artifacts);
+}
+
+// ── send ─────────────────────────────────────────────────────────────────────
+async function send() {
+  if (streaming) { abortController?.abort(); return; }
+  if (!pid) { toast('Kies eerst een project'); return; }
+  const input = document.getElementById('msg-input');
+  const text = input.value.trim();
+  if (!text && !pendingFiles.length) return;
+
+  const contentParts = [];
+  pendingFiles.forEach(f => {
+    if (f.is_image) contentParts.push({type: 'image_url', image_url: {url: f.data_url}, filename: f.filename});
+    else { let d = ''; try { d = atob(f.b64); } catch (e) {} contentParts.push({type: 'text', text: `[Bestand: ${f.filename}]\n${d}`}); }
+  });
+  if (text) contentParts.push({type: 'text', text});
+
+  input.value = ''; autoResize(input);
+  const filesShown = pendingFiles.map(f => ({filename: f.filename, mime: f.mime, is_image: f.is_image, data_url: f.is_image ? f.data_url : undefined}));
+  clearFilePreviews();
+  document.getElementById('welcome').style.display = 'none';
+  document.getElementById('messages').style.display = 'flex';
+
+  messages.push({role: 'user', content: contentParts, files: filesShown, ts: Date.now() / 1000});
+  document.getElementById('messages').appendChild(addMessageElement(messages[messages.length - 1], messages.length - 1));
+  const aiMsg = {role: 'assistant', content: '', ts: Date.now() / 1000};
+  messages.push(aiMsg);
+  document.getElementById('messages').appendChild(addMessageElement(aiMsg, messages.length - 1));
+  scrollToBottom();
+
+  streaming = true; setSendBtn(true);
+  abortController = new AbortController();
+  let answer = '', think = '', meta = null, savedArtifacts = [];
+  try {
+    const resp = await api('/api/chat', {
+      ...jsonOpts('POST', {
+        project_id: pid, session_id: sid, content: contentParts,
+        model: currentModel, enable_thinking: thinkingOn, use_docs: useDocs,
+      }),
+      signal: abortController.signal,
+    });
+    if (!resp.ok) { const e = await resp.json().catch(() => ({detail: resp.statusText})); throw new Error(e.detail || resp.statusText); }
+    const reader = resp.body.getReader(); const decoder = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, {stream: true});
+      const lines = buf.split('\n'); buf = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (data === '[DONE]') continue;
+        try {
+          const j = JSON.parse(data);
+          if (j.meta) {
+            meta = j.meta; sid = meta.session_id;
+            if (meta.compacted) toast('🗜 Gesprek gecomprimeerd (samenvatting staat nu bovenaan)');
+            continue;
+          }
+          if (j.artifacts) {
+            j.artifacts.forEach(a => { savedArtifacts.push(a); toast('💾 Artefact opgeslagen: ' + a.name); });
+            loadArtifacts();
+            continue;
+          }
+          if (j.error) throw new Error(j.error);
+          for (const ch of j.choices || []) {
+            const d = ch.delta || {};
+            if (d.reasoning_content) think += d.reasoning_content;
+            if (d.content) answer += d.content;
+          }
+          updateLastAI(answer, think); scrollToBottom();
+        } catch (e) {
+          if (!(e instanceof SyntaxError)) throw e;
+        }
+      }
+    }
+  } catch (e) {
+    if (e.name === 'AbortError') answer = answer || '(gestopt)';
+    else {
+      messages.pop();
+      messages.push({role: 'error', content: 'Fout: ' + e.message, ts: Date.now() / 1000});
+      renderMessages(); streaming = false; setSendBtn(false); return;
+    }
+  }
+  aiMsg.content = answer; aiMsg.thinking = think; aiMsg.sources = meta ? meta.sources : [];
+  aiMsg.artifacts = savedArtifacts;
+  finalizeLastAI(answer, aiMsg.sources, savedArtifacts);
+  streaming = false; setSendBtn(false);
+  loadSessions();
+}
+function setSendBtn(s) {
+  const b = document.getElementById('send-btn');
+  b.textContent = s ? '⏹' : '↑'; b.title = s ? 'Stop' : 'Versturen';
+}
+
+// ── file routing: images → chat attachment, documents → project library ─────
+async function handleFileSelect(input) {
+  routeFiles(Array.from(input.files));
+  input.value = '';
+}
+async function routeFiles(files) {
+  for (const file of files) {
+    if (file.type.startsWith('image/')) {
+      const fd = new FormData(); fd.append('file', file);
+      try {
+        const r = await api('/api/upload', {method: 'POST', body: fd});
+        if (!r.ok) { const e = await r.json().catch(() => ({})); toast('Beeld-upload mislukt: ' + (e.detail || file.name)); continue; }
+        pendingFiles.push(await r.json());
+        renderFilePreviews();
+      } catch (e) { toast('Beeld-upload fout: ' + e.message); }
+    } else {
+      uploadDocsFiles([file]);
+    }
+  }
+}
+async function uploadDocsFiles(files) {
+  if (!pid) { toast('Kies eerst een project voor documenten'); return; }
+  for (const f of files) {
+    const fd = new FormData(); fd.append('file', f);
+    try {
+      const r = await api('/api/projects/' + pid + '/docs', {method: 'POST', body: fd});
+      if (!r.ok) { const e = await r.json().catch(() => ({})); toast('Upload mislukt: ' + (e.detail || f.name)); continue; }
+      toast('📚 ' + f.name + ' → projectbibliotheek, wordt geïndexeerd…');
+    } catch (e) { toast('Upload fout: ' + e.message); }
+  }
+  loadDocs();
+}
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer?.files?.length) routeFiles(Array.from(e.dataTransfer.files)); });
+function renderFilePreviews() {
+  const c = document.getElementById('file-previews'); c.innerHTML = '';
+  pendingFiles.forEach((f, i) => {
+    const div = document.createElement('div'); div.className = 'file-preview';
+    if (f.is_image) { const img = document.createElement('img'); img.src = f.data_url; div.appendChild(img); }
+    else div.innerHTML = `<div class="file-preview-tag">📄 <span class="file-preview-name">${escapeHtml(f.filename)}</span></div>`;
+    const rm = document.createElement('button'); rm.className = 'file-preview-rm'; rm.textContent = '✕';
+    rm.onclick = () => { pendingFiles.splice(i, 1); renderFilePreviews(); };
+    div.appendChild(rm); c.appendChild(div);
+  });
+}
+function clearFilePreviews() { pendingFiles = []; document.getElementById('file-previews').innerHTML = ''; }
+
+// ── helpers ──────────────────────────────────────────────────────────────────
+function handleKey(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }
+function autoResize(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 160) + 'px'; }
+function scrollToBottom() { const m = document.getElementById('messages'); m.scrollTop = m.scrollHeight; }
+function setInput(t) { const i = document.getElementById('msg-input'); i.value = t; autoResize(i); i.focus(); }
+function toggleThinking() { thinkingOn = !thinkingOn; document.getElementById('think-btn').classList.toggle('on', thinkingOn); }
+function toggleSection(id) { document.getElementById(id).classList.toggle('closed'); }
+function editNick() {
+  const n = prompt('Je weergavenaam:', localStorage.getItem('nick') || '');
+  if (n) { localStorage.setItem('nick', n.trim()); document.getElementById('nick').textContent = '👤 ' + n.trim(); renderMessages(); }
+}
+function onModelChange() { currentModel = document.getElementById('model-select').value; }
+function escapeHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function addCodeButtons(el) {
+  el.querySelectorAll('pre').forEach(pre => {
+    if (pre.querySelector('.copy-btn')) return;
+    const cp = document.createElement('button'); cp.className = 'copy-btn'; cp.textContent = 'Kopieer';
+    cp.onclick = () => { navigator.clipboard.writeText(pre.querySelector('code')?.textContent || pre.textContent); cp.textContent = '✓'; setTimeout(() => cp.textContent = 'Kopieer', 1500); };
+    const sv = document.createElement('button'); sv.className = 'save-btn'; sv.textContent = '💾'; sv.title = 'Bewaar als artefact in dit project';
+    sv.onclick = () => saveArtifact(pre.querySelector('code')?.textContent || pre.textContent);
+    pre.style.position = 'relative';
+    pre.appendChild(sv); pre.appendChild(cp);
+  });
+}
+
+// ── markdown renderer (lightweight, no deps) ─────────────────────────────────
+function renderMarkdown(md) {
+  if (!md) return '';
+  let html = escapeHtml(md);
+  html = html.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) =>
+    `<pre><code class="language-${lang}">${code.trim()}</code></pre>`);
+  html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  html = html.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
+  html = html.replace(/~~(.+?)~~/g, '<del>$1</del>');
+  html = html.replace(/^#{3} (.+)$/gm, '<h3>$1</h3>');
+  html = html.replace(/^#{2} (.+)$/gm, '<h2>$1</h2>');
+  html = html.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+  html = html.replace(/^---+$/gm, '<hr>');
+  html = html.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
+  html = html.replace(/^[\*\-] (.+)$/gm, '<li>$1</li>');
+  html = html.replace(/(<li>.*<\/li>\n?)+/g, m => '<ul>' + m + '</ul>');
+  html = html.replace(/^\d+\. (.+)$/gm, '<li>$1</li>');
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  html = html.replace(/(\|.+\|\n\|[-| :]+\|\n(?:\|.+\|\n?)+)/g, m => {
+    const rows = m.trim().split('\n').filter(r => r.trim());
+    if (rows.length < 2) return m;
+    const hcells = rows[0].split('|').filter((_, i, a) => i > 0 && i < a.length - 1).map(c => `<th>${c.trim()}</th>`).join('');
+    const body = rows.slice(2).map(r => {
+      const cells = r.split('|').filter((_, i, a) => i > 0 && i < a.length - 1).map(c => `<td>${c.trim()}</td>`).join('');
+      return `<tr>${cells}</tr>`;
+    }).join('');
+    return `<table><thead><tr>${hcells}</tr></thead><tbody>${body}</tbody></table>`;
+  });
+  html = html.replace(/\n\n+/g, '\n</p><p>\n');
+  html = html.replace(/(?<!>)\n(?!<)/g, '<br>');
+  html = '<p>' + html + '</p>';
+  html = html.replace(/<p>\s*(<(?:pre|ul|ol|h[1-6]|blockquote|table|hr)[^>]*>)/g, '$1');
+  html = html.replace(/(<\/(?:pre|ul|ol|h[1-6]|blockquote|table|hr)>)\s*<\/p>/g, '$1');
+  html = html.replace(/<p>\s*<\/p>/g, '');
+  return html;
+}
+</script>
+</body>
+</html>

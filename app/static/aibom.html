@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIBOM scan — AI Chat</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #1a1a1a; --surface: #242424; --surface2: #2d2d2d; --border: #333;
+  --accent: #d97706; --text: #e5e5e5; --muted: #888; --code-bg: #161616; --radius: 10px;
+}
+body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; min-height: 100vh; }
+header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--surface); }
+header a { color: var(--muted); text-decoration: none; }
+header h1 { font-size: 16px; font-weight: 600; }
+main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+.bar { display: flex; gap: 8px; margin-bottom: 16px; }
+.bar input { flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); padding: 10px 12px; font-family: ui-monospace, monospace; font-size: 13px; }
+.bar button { background: var(--accent); color: #fff; border: 0; border-radius: var(--radius); padding: 10px 18px; cursor: pointer; font-weight: 600; }
+.badge { display: inline-block; padding: 4px 14px; border-radius: 999px; font-weight: 700; font-size: 14px; text-transform: uppercase; }
+.badge.pass { background: #14532d; color: #86efac; }
+.badge.conditional { background: #713f12; color: #fcd34d; }
+.badge.blocked { background: #7f1d1d; color: #fca5a5; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+.card h2 { font-size: 14px; margin-bottom: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 600; }
+td.num { font-variant-numeric: tabular-nums; }
+.ok { color: #86efac; } .warn { color: #fcd34d; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+.finding { font-family: ui-monospace, monospace; font-size: 12px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+.muted { color: var(--muted); font-size: 12px; }
+#err { color: #fca5a5; margin-bottom: 12px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/chat">← AI Chat</a>
+  <h1>🛡 AIBOM scan — OWASP Top 10 gate</h1>
+</header>
+<main>
+  <div class="bar">
+    <input id="path" value="/scan/AI-dev/ai-factory/product-poker" spellcheck="false">
+    <button id="go">Scan</button>
+  </div>
+  <div id="err"></div>
+  <div id="out"></div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+async function scan() {
+  $("#err").textContent = ""; $("#out").innerHTML = "<p class='muted'>scanning…</p>";
+  try {
+    const r = await fetch("/chat/api/aibom/scan", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ path: $("#path").value })
+    });
+    if (!r.ok) { const t = await r.text(); throw new Error(t); }
+    render(await r.json());
+  } catch (e) { $("#out").innerHTML = ""; $("#err").textContent = "scan failed: " + e.message; }
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function render(r) {
+  const g = r.gate || {};
+  let h = `<div class="card"><h2>Gate verdict</h2>
+    <span class="badge ${g.verdict || 'conditional'}">${esc(g.verdict || '?')}</span>
+    <p class="muted" style="margin-top:8px">${esc(r.target)} · depth ${esc(r.analysis_depth)} · schema ${esc(r.schema)} · regulatory: ${esc(r.regulatory_reference)}</p></div>`;
+  h += `<div class="card"><h2>Checks</h2><table><tr><th>check</th><th>outcome</th><th>unmitigated</th><th>unclassified</th><th>conservation</th></tr>`;
+  for (const c of (g.checks || [])) {
+    h += `<tr><td><code>${esc(c.check)}</code></td><td class="${c.outcome==='pass'?'ok':'warn'}">${esc(c.outcome)}</td>
+      <td class="num">${c.unmitigated}</td><td class="num">${c.unclassified}</td>
+      <td class="${c.conservation_ok?'ok':'warn'}">${c.conservation_ok}</td></tr>`;
+  }
+  h += `</table></div>`;
+  h += `<div class="card"><h2>Taxonomy coverage</h2><table><tr><th>list</th><th>covered</th></tr>`;
+  for (const t of r.taxonomies) {
+    const cov = t.entries.filter(e => e.coverage === 'covered' || e.status === 'evidenced').length;
+    h += `<tr><td>${esc(t.id)}</td><td class="num">${cov}/${t.entries.length}</td></tr>`;
+  }
+  h += `</table></div>`;
+  h += `<div class="card"><h2>Findings (token + location only)</h2>`;
+  let any = false;
+  for (const c of r.checks) {
+    for (const f of (c.findings || [])) {
+      any = true;
+      h += `<div class="finding">[${esc(f.class || f.kind || '')}] ${esc(f.family || f.token || '')} — <code>${esc(f.path)}:${f.line}</code></div>`;
+    }
+  }
+  h += any ? "" : `<p class="muted">no unmitigated findings</p>`;
+  h += `</div>`;
+  $("#out").innerHTML = h;
+}
+$("#go").onclick = scan;
+$("#path").addEventListener("keydown", e => { if (e.key === "Enter") scan(); });
+</script>
+</body>
+</html>
